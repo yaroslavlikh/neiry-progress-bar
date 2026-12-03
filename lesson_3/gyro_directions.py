@@ -112,6 +112,12 @@ def prepare():
 
 def interface():
     figure, animation = original_interface()
+    alpha_axis = figure.axes[2]
+    for line in alpha_axis.lines:
+        if line.get_label() == "Порог":
+            line.set_label("Стоп / вперёд")
+    alpha_axis.axhline(BACK_THRESHOLD, color="#7B2CBF", linestyle="--", label="Назад / стоп")
+    alpha_axis.legend(loc="upper left")
     figure.subplots_adjust(top=0.91)
     status = figure.text(0.5, 0.97, "Ждём данные", ha="center", va="top", fontsize=12)
     update_graphs = animation._func
