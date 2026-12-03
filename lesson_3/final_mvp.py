@@ -26,7 +26,7 @@ P2P_WINDOW_SECONDS = 0.5
 P2P_THRESHOLD = 0.00004
 UPDATE_MS = 100
 
-BLE_DEVICE_NAME = "neuro_car_red"
+BLE_DEVICE_NAME = "neuro_car_black"
 UART_SERVICE_UUID = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
 UART_RX_CHAR_UUID = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E"
 DEFAULT_SPEED = 800
@@ -452,11 +452,4 @@ def main():
 
 
 if __name__ == "__main__":
-    import gyro_directions
-    from gyro_car_link import CarLink
-
-    gyro_directions.car = CarLink()
-    try:
-        gyro_directions.eeg.main()
-    finally:
-        gyro_directions.car.close()
+    main()
