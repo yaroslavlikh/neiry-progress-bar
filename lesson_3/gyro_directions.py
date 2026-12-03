@@ -11,6 +11,8 @@ sys.path.insert(0, str(ROOT))
 from CapsuleSDK.MEMS import MEMS
 from lesson_2 import eeg_progressbar_control as eeg
 
+eeg.ALPHA_THRESHOLD = 3.55e-11
+
 # При отсутствии свежих данных не показываем старое направление как текущее.
 SIGNAL_TIMEOUT = 2.0
 
