@@ -14,19 +14,17 @@ from lesson_2 import eeg_progressbar_control as eeg
 
 # При отсутствии свежих данных не показываем старое направление как текущее.
 SIGNAL_TIMEOUT = 2.0
+BACK_THRESHOLD = 1e-11
 
 
 class GyroClassifier:
     def __init__(self):
         self.start = None
-        self.samples = [[], [], [], []]
+        self.samples = [[], [], []]
         self.center = None
         self.axis = None
         self.left_sign = None
         self.threshold = None
-        self.back_axis = None
-        self.back_sign = None
-        self.back_threshold = None
         self.last = None
         self.direction = "ОЖИДАНИЕ"
         self.error = None
@@ -45,27 +43,17 @@ class GyroClassifier:
                 pass
             elif elapsed < 17:
                 self.samples[2].append(xyz)
-            elif elapsed < 20:
-                pass
-            elif elapsed < 25:
-                self.samples[3].append(xyz)
             else:
                 self.calibrate()
         elif self.axis is not None:
             value = xyz[self.axis] - self.center[self.axis]
-            back_value = xyz[self.back_axis] - self.center[self.back_axis]
-            if back_value * self.back_sign > self.back_threshold:
-                self.direction = "НАЗАД"
-            elif abs(value) > self.threshold:
-                self.direction = "ВЛЕВО" if value * self.left_sign > 0 else "ВПРАВО"
-            else:
-                self.direction = "ПРЯМО"
+            self.direction = ("ВЛЕВО" if value * self.left_sign > 0 else "ВПРАВО") if abs(value) > self.threshold else "ПРЯМО"
 
     def calibrate(self):
         if any(len(part) < 5 for part in self.samples):
             self.error = "Мало данных для калибровки. Перезапусти программу."
             return
-        rest, left, right, back = (np.asarray(part, dtype=float) for part in self.samples)
+        rest, left, right = (np.asarray(part, dtype=float) for part in self.samples)
         self.center = np.median(rest, axis=0)
         left_delta = left - self.center
         right_delta = right - self.center
@@ -81,24 +69,8 @@ class GyroClassifier:
         if best is None:
             self.error = "Повороты не различимы. Перезапусти и поверни голову медленнее."
             return
-        strength, axis, left_sign = best
-        back_delta = back - self.center
-        back_best = None
-        for candidate in range(3):
-            if candidate == axis:
-                continue
-            noise = np.percentile(abs(rest[:, candidate] - self.center[candidate]), 95)
-            for sign in (-1, 1):
-                amplitude = np.percentile(back_delta[:, candidate] * sign, 95)
-                if amplitude > max(noise * 3, 1e-6) and (back_best is None or amplitude > back_best[0]):
-                    back_best = (amplitude, candidate, sign)
-        if back_best is None:
-            self.error = "Движение назад не различимо. Перезапусти калибровку."
-            return
-        self.axis, self.left_sign = axis, left_sign
+        strength, self.axis, self.left_sign = best
         self.threshold = strength * 0.5
-        back_strength, self.back_axis, self.back_sign = back_best
-        self.back_threshold = back_strength * 0.5
         self.direction = "ПРЯМО"
 
     def message(self, now):
@@ -115,10 +87,6 @@ class GyroClassifier:
             return "Верни голову прямо и остановись"
         if elapsed < 17:
             return "Калибровка: медленно поверни голову ВПРАВО"
-        if elapsed < 20:
-            return "Верни голову прямо и остановись"
-        if elapsed < 25:
-            return "Калибровка: плавно отклони голову НАЗАД"
         return "Движение головы: " + self.direction
 
 
@@ -145,12 +113,18 @@ def prepare():
 def interface():
     figure, animation = original_interface()
     figure.subplots_adjust(top=0.91)
-    status = figure.text(0.5, 0.97, "Ждём данные гироскопа", ha="center", va="top", fontsize=14)
+    status = figure.text(0.5, 0.97, "Ждём данные", ha="center", va="top", fontsize=12)
     update_graphs = animation._func
 
     def update(frame):
         result = update_graphs(frame)
-        status.set_text(classifier.message(time.monotonic()))
+        now = time.monotonic()
+        if eeg.device_connected.is_set() and eeg.alpha_times and now - (eeg.recording_started_at + eeg.alpha_times[-1]) < SIGNAL_TIMEOUT:
+            alpha = eeg.alpha_values[-1]
+            drive = "НАЗАД" if alpha < BACK_THRESHOLD else "ВПЕРЁД" if alpha >= eeg.ALPHA_THRESHOLD else "СТОП"
+        else:
+            drive = "НЕТ СИГНАЛА"
+        status.set_text(f"ЭЭГ: {drive} | {classifier.message(now)}")
         return result + [status]
 
     animation._func = update
