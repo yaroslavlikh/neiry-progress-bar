@@ -2,6 +2,8 @@
 # BLE Nordic UART control:
 #   F,<pct> - forward
 #   B,<pct> - backward
+#   L,<pct> - turn left
+#   R,<pct> - turn right
 #   S       - stop
 #   T/ping  - connection check
 #
@@ -22,7 +24,7 @@ _UART_RX_CHAR_UUID = bluetooth.UUID("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
 _UART_TX_CHAR_UUID = bluetooth.UUID("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
 
 BLE_DEVICE_NAME = "neuro_car_red"
-WATCHDOG_TIMEOUT = 10  # seconds without commands before stop
+WATCHDOG_TIMEOUT = 2  # seconds without commands before stop
 
 # Motor pins: MX1508(IN1, IN2)
 motor_L = MX1508(4, 2)
@@ -66,6 +68,16 @@ def backward_pct(percent):
     duty = pct_to_duty(percent)
     motor_L.reverse(duty)
     motor_R.reverse(duty)
+
+
+def turn_pct(direction, percent):
+    duty = pct_to_duty(percent)
+    if direction == "L":
+        motor_L.reverse(duty)
+        motor_R.forward(duty)
+    else:
+        motor_L.forward(duty)
+        motor_R.reverse(duty)
 
 
 def parse_command(raw):
@@ -142,6 +154,9 @@ async def handle_connection(connection):
             await send_text("ACK\n")
         elif cmd == "B":
             backward_pct(speed_pct if speed_pct is not None else 60)
+            await send_text("ACK\n")
+        elif cmd in ("L", "R"):
+            turn_pct(cmd, speed_pct if speed_pct is not None else 50)
             await send_text("ACK\n")
         elif cmd == "S":
             stop()
