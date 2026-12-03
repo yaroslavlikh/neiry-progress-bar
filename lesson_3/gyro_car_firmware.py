@@ -70,12 +70,17 @@ def backward_pct(percent):
 
 def turn_pct(direction, percent):
     duty = pct_to_duty(percent)
-    if direction == "L":
-        motor_L.reverse(duty)
-        motor_R.forward(duty)
+    slow = duty * 40 // 100
+    backwards = direction[0] == "B"
+    left_turn = direction[1] == "L"
+    # При движении назад геометрия поворота зеркальна.
+    left_duty, right_duty = (slow, duty) if left_turn != backwards else (duty, slow)
+    if backwards:
+        motor_L.reverse(left_duty)
+        motor_R.reverse(right_duty)
     else:
-        motor_L.forward(duty)
-        motor_R.reverse(duty)
+        motor_L.forward(left_duty)
+        motor_R.forward(right_duty)
 
 
 def parse_command(raw):
@@ -95,7 +100,7 @@ def parse_command(raw):
     if msg.startswith("507") or msg.startswith("606") or msg.startswith("705") or msg.startswith("804"):
         return "S", None
 
-    cmd = msg[0].upper()
+    cmd = msg.split(",", 1)[0].upper()
     speed_pct = None
     if "," in msg:
         try:
@@ -149,14 +154,14 @@ async def handle_connection(connection):
 
         if msg == "CAPS?":
             stop()
-            await send_text("GYROCAR1")
+            await send_text("GYROCAR2")
         elif cmd == "F":
             forward_pct(speed_pct if speed_pct is not None else 70)
             await send_text("ACK\n")
         elif cmd == "B":
             backward_pct(speed_pct if speed_pct is not None else 60)
             await send_text("ACK\n")
-        elif cmd in ("L", "R"):
+        elif cmd in ("FL", "FR", "BL", "BR"):
             turn_pct(cmd, speed_pct if speed_pct is not None else 30)
             await send_text("ACK")
         elif cmd == "S":

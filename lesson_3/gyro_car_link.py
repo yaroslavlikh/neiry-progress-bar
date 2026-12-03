@@ -41,7 +41,7 @@ class CarLink:
             await client.write_gatt_char(RX, b"CAPS?", response=True)
             await asyncio.sleep(0.2)
             version = bytes(await client.read_gatt_char(TX)).decode().strip()
-            if version != "GYROCAR1":
+            if version != "GYROCAR2":
                 raise RuntimeError("нужна прошивка gyro_car_firmware.py")
             with self.lock:
                 self.status = "Машинка подключена"
