@@ -31,8 +31,10 @@ class CarLink:
             with self.lock:
                 self.ready_since = None
                 self.status = f"Машинка: ошибка ({error})"
+            print(self.status, flush=True)
 
     async def _connect(self):
+        print(f"Ищем машинку {NAME!r}...", flush=True)
         devices = await BleakScanner.discover(timeout=5)
         matches = [device for device in devices if device.name == NAME]
         if len(matches) != 1:
@@ -43,6 +45,7 @@ class CarLink:
             version = bytes(await client.read_gatt_char(TX)).decode().strip()
             if version != "GYROCAR2":
                 raise RuntimeError("нужна прошивка gyro_car_firmware.py")
+            print("Машинка подключена, прошивка проверена", flush=True)
             with self.lock:
                 self.status = "Машинка подключена"
                 self.ready_since = time.monotonic() if self.ready else None
