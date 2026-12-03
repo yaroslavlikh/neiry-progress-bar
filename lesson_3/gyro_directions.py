@@ -143,10 +143,7 @@ def interface():
         if car:
             ready = drive != "НЕТ СИГНАЛА" and gyro_fresh
             commands = {"ВПЕРЁД": "F", "НАЗАД": "B", "СТОП": "S"}
-            direction = classifier.direction if gyro_fresh else "ПРЯМО"
             command = commands.get(drive, "S")
-            if command != "S" and direction in ("ВЛЕВО", "ВПРАВО"):
-                command += "L" if direction == "ВЛЕВО" else "R"
             car.set_command(command, ready)
             car_text = " | " + car.label()
         else:
