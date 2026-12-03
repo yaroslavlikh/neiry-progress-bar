@@ -452,4 +452,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import gyro_directions
+    from gyro_car_link import CarLink
+
+    gyro_directions.car = CarLink()
+    try:
+        gyro_directions.eeg.main()
+    finally:
+        gyro_directions.car.close()
