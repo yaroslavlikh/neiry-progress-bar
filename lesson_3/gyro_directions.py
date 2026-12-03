@@ -129,8 +129,6 @@ def interface():
     alpha_axis.legend(loc="upper left")
     figure.subplots_adjust(top=0.91)
     status = figure.text(0.5, 0.97, "Ждём данные", ha="center", va="top", fontsize=12)
-    if car:
-        figure.canvas.mpl_connect("key_press_event", lambda event: car.toggle() if event.key == " " else None)
     update_graphs = animation._func
 
     def update(frame):

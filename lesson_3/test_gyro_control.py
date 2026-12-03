@@ -1,9 +1,9 @@
 import threading
-import time
 import unittest
 
 from gyro_directions import GyroClassifier
 from gyro_car_link import CarLink
+from unittest.mock import patch
 
 
 class ControlTest(unittest.TestCase):
@@ -22,20 +22,23 @@ class ControlTest(unittest.TestCase):
         c.update(22.3, (-3, 0, 0))
         self.assertEqual(c.direction, "ВПРАВО")
 
-    def test_no_arm_without_fresh_signals(self):
+    def test_signal_loss_resets_automatic_delay(self):
         car = CarLink.__new__(CarLink)
         car.lock = threading.Lock()
-        car.armed = False
-        car.status = "Машинка готова"
+        car.ready = False
+        car.ready_since = None
+        with patch("gyro_car_link.time.monotonic", return_value=10):
+            car.set_command("F", True)
+        self.assertEqual(car.ready_since, 10)
+        with patch("gyro_car_link.time.monotonic", return_value=12):
+            car.set_command("F", True)
+        self.assertEqual(car.ready_since, 10)
         car.set_command("F", False)
-        car.toggle()
-        self.assertFalse(car.armed)
-        car.set_command("F", True)
-        car.toggle()
-        self.assertTrue(car.armed)
-        car.set_command("F", False)
-        self.assertFalse(car.armed)
+        self.assertIsNone(car.ready_since)
         self.assertEqual(car.command, "S")
+        with patch("gyro_car_link.time.monotonic", return_value=20):
+            car.set_command("B", True)
+        self.assertEqual(car.ready_since, 20)
 
 
 if __name__ == "__main__":
