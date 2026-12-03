@@ -12,7 +12,7 @@ from CapsuleSDK.DeviceLocator import DeviceLocator
 from CapsuleSDK.DeviceType import DeviceType
 
 BIPOLAR_CHANNELS = False
-TARGET_SERIAL = None
+TARGET_SERIAL = "822580"
 
 locator = None
 device = None
@@ -116,7 +116,7 @@ def main():
     locator.set_on_devices_list(on_devices)
 
     print("Ищем...")
-    locator.request_devices(DeviceType.Noise, 15)
+    locator.request_devices(DeviceType.Band, 15)
     if not wait_for(device_found, 20):
         raise RuntimeError("Не удалось найти")
 

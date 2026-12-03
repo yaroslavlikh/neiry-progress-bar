@@ -11,9 +11,9 @@ from CapsuleSDK.Device import Device, Device_Connection_Status
 from CapsuleSDK.DeviceLocator import DeviceLocator
 from CapsuleSDK.DeviceType import DeviceType
 
-DEVICE_TYPE = DeviceType.Noise
+DEVICE_TYPE = DeviceType.Band
 BIPOLAR_CHANNELS = False
-TARGET_SERIAL = None
+TARGET_SERIAL = "822580"
 
 locator = None
 device = None
