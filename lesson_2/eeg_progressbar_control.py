@@ -48,6 +48,9 @@ device_connected = threading.Event()
 def on_devices(current_locator, devices, fail_reason):
     global device
 
+    if device_found.is_set():
+        return
+
     if len(devices) == 0:
         print("Capsule не найдена. Причина:", fail_reason.value)
         return

@@ -1,12 +1,22 @@
 import threading
 import unittest
 
-from gyro_directions import GyroClassifier
+from gyro_directions import GyroClassifier, eeg
 from gyro_car_link import CarLink
 from unittest.mock import patch
 
 
 class ControlTest(unittest.TestCase):
+    def test_repeated_discovery_does_not_create_device(self):
+        previous = eeg.device
+        eeg.device_found.set()
+        try:
+            with patch.object(eeg, "Device", side_effect=AssertionError("duplicate device")):
+                eeg.on_devices(None, [object()], None)
+            self.assertIs(eeg.device, previous)
+        finally:
+            eeg.device_found.clear()
+
     def test_turn_requires_sustained_movement(self):
         c = GyroClassifier()
         c.start, c.axis, c.center, c.left_sign, c.threshold = 0, 0, [0, 0, 0], 1, 2
