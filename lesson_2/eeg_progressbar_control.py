@@ -26,7 +26,7 @@ PSD_MAX_HZ = 40
 ALPHA_LOW_HZ = 8
 ALPHA_HIGH_HZ = 13
 ALPHA_HISTORY_SECONDS = 20
-STEERING = SteeringSettings(forward_at=2.5e-11)
+STEERING = SteeringSettings(reverse_below=5e-11, forward_at=1e-10)
 SIGNAL_TIMEOUT = 2.0
 PROGRESS_STEP_UP = 2
 PROGRESS_STEP_DOWN = 1
@@ -247,7 +247,7 @@ def make_interface():
     direction_text = status_axis.text(0.07, 0.63, "Ждём ЭЭГ", color=ink, fontsize=19, weight="bold", transform=status_axis.transAxes)
     power_text = status_axis.text(0.07, 0.43, "—", color=teal, fontsize=13, transform=status_axis.transAxes)
     status_axis.text(
-        0.07, 0.26, f"Назад ниже {STEERING.reverse_below:.2e} В²\nВперёд от {STEERING.forward_at:.2e} В²",
+        0.07, 0.26, f"Назад ниже {STEERING.reverse_below:.2e} В²\nВперёд выше {STEERING.forward_at:.2e} В²",
         color=muted, fontsize=9, va="top", transform=status_axis.transAxes,
     )
     status_axis.text(0.07, 0.07, "Повороты по ЭЭГ: модель не подключена", color=muted, fontsize=9, transform=status_axis.transAxes)

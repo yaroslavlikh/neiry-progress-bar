@@ -27,7 +27,7 @@ def longitudinal_direction(alpha_power: float, settings: SteeringSettings) -> st
         return "S"
     if alpha_power < settings.reverse_below:
         return "B"
-    if alpha_power >= settings.forward_at:
+    if alpha_power > settings.forward_at:
         return "F"
     return "S"
 
@@ -73,7 +73,8 @@ if __name__ == "__main__":
     for alpha, expected in (
         (0.9e-11, ("BL,30", "BR,30", "B,30")),
         (1e-11, ("S", "S", "S")),
-        (1.2e-11, ("FL,30", "FR,30", "F,30")),
+        (1.2e-11, ("S", "S", "S")),
+        (1.3e-11, ("FL,30", "FR,30", "F,30")),
     ):
         assert tuple(
             steering_command(alpha, signal_fresh=True, **scores)
