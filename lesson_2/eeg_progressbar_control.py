@@ -29,7 +29,7 @@ PSD_MAX_HZ = 40
 ALPHA_LOW_HZ = 8
 ALPHA_HIGH_HZ = 13
 ALPHA_HISTORY_SECONDS = 20
-STEERING = SteeringSettings(reverse_below=5e-11, forward_at=1e-10)
+STEERING = SteeringSettings(reverse_below=None, forward_at=1e-10)
 SIGNAL_TIMEOUT = 2.0
 TURN_UPDATE_SECONDS = 0.5
 TURN_SIGNAL_TIMEOUT = 0.75
@@ -203,7 +203,9 @@ def prepare_eeg_buffers():
 
     print("Частота дискретизации:", sample_rate, "Гц")
     print("Каналы:", ", ".join(channel_names))
-    print(f"Пороги альфа-мощности: {STEERING.reverse_below:.2e} и {STEERING.forward_at:.2e} В²")
+    print(f"Порог движения вперёд: {STEERING.forward_at:.2e} В²")
+    if STEERING.reverse_below is not None:
+        print(f"Порог движения назад: {STEERING.reverse_below:.2e} В²")
 
 
 def current_alpha(now):
@@ -257,12 +259,16 @@ def make_interface():
 
     alpha_axis.set_title("Альфа-мощность", loc="left", color=ink)
     alpha_axis.set(xlabel="Время, с", ylabel="Мощность, В²", xlim=(-ALPHA_HISTORY_SECONDS, 0))
-    # Keep both thresholds readable when a movement artifact is much larger.
-    alpha_axis.set_yscale("symlog", linthresh=max(STEERING.reverse_below * 2, 1e-12))
+    # Keep the command boundaries readable when a movement artifact is much larger.
+    back_limit = STEERING.reverse_below
+    alpha_axis.set_yscale("symlog", linthresh=max((back_limit or STEERING.forward_at) * 2, 1e-12))
     alpha_axis.set_ylim(0, STEERING.forward_at * 2)
-    alpha_axis.axhspan(STEERING.reverse_below, STEERING.forward_at, color=blue, alpha=0.21)
-    alpha_axis.axhline(STEERING.reverse_below, color=blue, linestyle=":", label="Назад / стоп")
-    alpha_axis.axhline(STEERING.forward_at, color=blue, linestyle="--", label="Стоп / вперёд")
+    forward_label = "Назад / вперёд"
+    if back_limit is not None:
+        alpha_axis.axhspan(back_limit, STEERING.forward_at, color=blue, alpha=0.21)
+        alpha_axis.axhline(back_limit, color=blue, linestyle=":", label="Назад / стоп")
+        forward_label = "Стоп / вперёд"
+    alpha_axis.axhline(STEERING.forward_at, color=blue, linestyle="--", label=forward_label)
     alpha_axis.legend(loc="upper left", frameon=False, labelcolor=ink, fontsize=9)
     alpha_line, = alpha_axis.plot([], [], color=teal, linewidth=2)
 
@@ -278,10 +284,12 @@ def make_interface():
     status_axis.text(0.07, 0.88, "Движение по альфа-мощности", color=muted, transform=status_axis.transAxes)
     direction_text = status_axis.text(0.07, 0.74, "Ждём ЭЭГ", color=ink, fontsize=17, weight="bold", transform=status_axis.transAxes)
     power_text = status_axis.text(0.07, 0.59, "—", color=teal, fontsize=12, transform=status_axis.transAxes)
-    status_axis.text(
-        0.07, 0.48, f"Назад ниже {STEERING.reverse_below:.1e} · вперёд выше {STEERING.forward_at:.1e}",
-        color=muted, fontsize=8, transform=status_axis.transAxes,
-    )
+    thresholds = f"Вперёд выше {STEERING.forward_at:.1e} В²"
+    if back_limit is not None:
+        thresholds += f" · назад ниже {back_limit:.1e} В²"
+    else:
+        thresholds += " · иначе назад"
+    status_axis.text(0.07, 0.48, thresholds, color=muted, fontsize=8, transform=status_axis.transAxes)
     turn_text = status_axis.text(0.07, 0.34, turn_status, color=ink, fontsize=10, transform=status_axis.transAxes)
     scores_text = status_axis.text(0.07, 0.20, "", color=muted, fontsize=9, transform=status_axis.transAxes)
     command_text = status_axis.text(0.07, 0.07, "", color=teal, fontsize=9, transform=status_axis.transAxes)
