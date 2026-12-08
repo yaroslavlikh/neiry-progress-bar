@@ -53,17 +53,17 @@ def steering_command(
     if not all(0 <= score <= 1 for score in scores):
         return "S"
 
-    if (
-        left_score >= settings.turn_confidence
-        and left_score - max(right_score, rest_score) >= settings.turn_margin
-    ):
-        direction += "L"
-    elif (
-        right_score >= settings.turn_confidence
-        and right_score - max(left_score, rest_score) >= settings.turn_margin
-    ):
-        direction += "R"
-    return f"{direction},{settings.duty_percent}"
+    return f"{direction}{turn_direction(scores, settings)},{settings.duty_percent}"
+
+
+def turn_direction(scores, settings: SteeringSettings) -> str:
+    """Return L, R or an empty string when the model does not request a turn."""
+    left, right, rest = scores
+    if left >= settings.turn_confidence and left - max(right, rest) >= settings.turn_margin:
+        return "L"
+    if right >= settings.turn_confidence and right - max(left, rest) >= settings.turn_margin:
+        return "R"
+    return ""
 
 
 if __name__ == "__main__":
