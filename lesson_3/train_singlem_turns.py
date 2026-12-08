@@ -67,7 +67,7 @@ def main(subject_count):
     fit_and_report(features, labels, subjects, HEAD_PATH, "subjects")
 
 
-def main_local():
+def main_local(min_per_class=5):
     encoder = SingLEMEncoder()
     features, labels, sessions = [], [], []
     for directory in sorted(RECORDINGS.glob("*")):
@@ -79,14 +79,14 @@ def main_local():
             if label in CLASS_NAMES and valid[0]:
                 chunks.append(samples)
                 classes.append(label)
-        if any(classes.count(label) < 5 for label in CLASS_NAMES):
+        if any(classes.count(label) < min_per_class for label in CLASS_NAMES):
             continue
         features.append(encoder.encode(np.concatenate(chunks)))
         labels.extend(classes)
         sessions.extend([directory.name] * len(classes))
 
     if len(features) < 2:
-        raise SystemExit("Нужны две отдельные сессии с пятью годными пробами каждого класса в каждой")
+        raise SystemExit(f"Нужны две сессии, минимум {min_per_class} годных проб каждого класса в каждой")
     fit_and_report(features, labels, sessions, LOCAL_HEAD_PATH, "sessions")
 
 
@@ -123,8 +123,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--subjects", type=int, default=32, choices=range(8, 110), metavar="8–109")
     parser.add_argument("--local", action="store_true", help="Обучить классификатор на записях Neiry")
+    parser.add_argument("--min-per-class", type=int, default=5, help="Минимум годных проб каждого класса в сессии")
     args = parser.parse_args()
+    if args.min_per_class < 1:
+        parser.error("--min-per-class должен быть положительным")
     if args.local:
-        main_local()
+        main_local(args.min_per_class)
     else:
         main(args.subjects)
