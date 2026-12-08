@@ -21,6 +21,17 @@ class SteeringSettings:
             raise ValueError("Duty must be an integer from 1 to 100")
 
 
+def longitudinal_direction(alpha_power: float, settings: SteeringSettings) -> str:
+    """Return F, B or S from alpha power in V²."""
+    if not isfinite(alpha_power) or alpha_power < 0:
+        return "S"
+    if alpha_power < settings.reverse_below:
+        return "B"
+    if alpha_power >= settings.forward_at:
+        return "F"
+    return "S"
+
+
 def steering_command(
     alpha_power: float,
     *,
@@ -31,14 +42,11 @@ def steering_command(
     settings: SteeringSettings = SteeringSettings(),
 ) -> str:
     """Return a car command using alpha power in V² and class scores in [0, 1]."""
-    if not signal_fresh or not isfinite(alpha_power) or alpha_power < 0:
+    if not signal_fresh:
         return "S"
 
-    if alpha_power < settings.reverse_below:
-        direction = "B"
-    elif alpha_power >= settings.forward_at:
-        direction = "F"
-    else:
+    direction = longitudinal_direction(alpha_power, settings)
+    if direction == "S":
         return "S"
 
     scores = (left_score, right_score, rest_score)

@@ -15,6 +15,7 @@ from CapsuleSDK.Capsule import Capsule, Capsule_Log_Level
 from CapsuleSDK.Device import Device, Device_Connection_Status
 from CapsuleSDK.DeviceLocator import DeviceLocator
 from CapsuleSDK.DeviceType import DeviceType
+from lesson_3.mi_steering import SteeringSettings, longitudinal_direction
 
 
 DEVICE_TYPE = DeviceType.Band
@@ -25,7 +26,8 @@ PSD_MAX_HZ = 40
 ALPHA_LOW_HZ = 8
 ALPHA_HIGH_HZ = 13
 ALPHA_HISTORY_SECONDS = 20
-ALPHA_THRESHOLD = 1.2e-11
+STEERING = SteeringSettings(forward_at=2.5e-11)
+SIGNAL_TIMEOUT = 2.0
 PROGRESS_STEP_UP = 2
 PROGRESS_STEP_DOWN = 1
 UPDATE_MS = 100
@@ -84,6 +86,8 @@ def on_connection(_device, status):
 
     if value == Device_Connection_Status.Device_ConnectionState_Connected:
         device_connected.set()
+    else:
+        device_connected.clear()
 
 
 def on_eeg(_device, eeg):
@@ -99,8 +103,8 @@ def calculate_alpha_power(frequencies, spectra):
         & (frequencies <= ALPHA_HIGH_HZ)
     )
 
-    if np.count_nonzero(alpha_mask) < 2:
-        return 0.0
+    if not spectra or np.count_nonzero(alpha_mask) < 2:
+        return float("nan")
 
     channel_powers = [
         np.trapezoid(spectrum[alpha_mask], frequencies[alpha_mask])
@@ -134,7 +138,7 @@ def on_psd(_device, psd):
         alpha_times.popleft()
         alpha_values.popleft()
 
-    if alpha_power >= ALPHA_THRESHOLD:
+    if longitudinal_direction(alpha_power, STEERING) == "F":
         progress += PROGRESS_STEP_UP
     else:
         progress -= PROGRESS_STEP_DOWN
@@ -167,60 +171,86 @@ def prepare_eeg_buffers():
 
     print("Частота дискретизации:", sample_rate, "Гц")
     print("Каналы:", ", ".join(channel_names))
-    print("Порог альфа-мощности:", ALPHA_THRESHOLD, "В²")
+    print(f"Пороги альфа-мощности: {STEERING.reverse_below:.2e} и {STEERING.forward_at:.2e} В²")
+
+
+def current_alpha(now):
+    if device_connected.is_set() and alpha_times and now - recording_started_at - alpha_times[-1] < SIGNAL_TIMEOUT:
+        alpha = alpha_values[-1]
+        if np.isfinite(alpha) and alpha >= 0:
+            return alpha
+    return None
 
 
 def make_interface():
-    figure, axes = plt.subplots(
-        4,
-        1,
-        figsize=(11, 11),
-        gridspec_kw={"height_ratios": [2, 2, 1.4, 0.6]},
+    ink, muted, paper, rule = "#e1edf1", "#a9becb", "#192a38", "#405463"
+    blue, teal, deck = "#8cc7ff", "#72d7c5", "#203a42"
+    channel_colors = (blue, "#f3bd85", "#c4aff5", teal)
+    figure = plt.figure(figsize=(12, 8.4), facecolor=paper, layout="constrained")
+    figure.canvas.manager.set_window_title("Neiry · Монитор движения")
+    figure.suptitle(f"Монитор движения   /   Neiry {TARGET_SERIAL}", color=ink, fontsize=19, x=0.025, ha="left")
+    grid = figure.add_gridspec(3, 2, height_ratios=(2.2, 1.6, 1.05), width_ratios=(2.2, 1))
+    alpha_axis = figure.add_subplot(grid[0, 0])
+    eeg_axis = figure.add_subplot(grid[1, 0])
+    psd_axis = figure.add_subplot(grid[1:, 1])
+    progress_axis = figure.add_subplot(grid[2, 0])
+    status_axis = figure.add_subplot(grid[0, 1], facecolor=deck)
+    status_axis.set_xticks([])
+    status_axis.set_yticks([])
+    for spine in status_axis.spines.values():
+        spine.set_visible(False)
+
+    for axis in (eeg_axis, psd_axis, alpha_axis, progress_axis):
+        axis.set_facecolor(paper)
+        axis.tick_params(colors=muted, labelsize=9)
+        axis.xaxis.label.set_color(muted)
+        axis.yaxis.label.set_color(muted)
+        axis.yaxis.get_offset_text().set_color(muted)
+        axis.grid(color=rule, alpha=0.55)
+        axis.set_axisbelow(True)
+        for name, spine in axis.spines.items():
+            spine.set_visible(name in ("bottom", "left"))
+            spine.set_color(rule)
+
+    eeg_lines = [eeg_axis.plot([], [], color=color, label=name)[0] for name, color in zip(channel_names, channel_colors)]
+    psd_lines = [psd_axis.plot([], [], color=color, label=name)[0] for name, color in zip(channel_names, channel_colors)]
+
+    eeg_axis.set_title("ЭЭГ", loc="left", color=ink)
+    eeg_axis.set(xlabel="Время, с", ylabel="Амплитуда, В", xlim=(-EEG_SECONDS, 0))
+    eeg_axis.legend(loc="upper left", ncols=4, facecolor=paper, edgecolor=rule, labelcolor=ink, fontsize=9)
+
+    psd_axis.set_title("Спектр сигнала", loc="left", color=ink)
+    psd_axis.set(xlabel="Частота, Гц", ylabel="PSD, В²/Гц", xlim=(0, PSD_MAX_HZ), yscale="log", ylim=(1e-15, 1e-6))
+    psd_axis.axvspan(ALPHA_LOW_HZ, ALPHA_HIGH_HZ, color=blue, alpha=0.13)
+
+    alpha_axis.set_title("Альфа-мощность", loc="left", color=ink)
+    alpha_axis.set(xlabel="Время, с", ylabel="Мощность, В²", xlim=(-ALPHA_HISTORY_SECONDS, 0))
+    # Keep both thresholds readable when a movement artifact is much larger.
+    alpha_axis.set_yscale("symlog", linthresh=max(STEERING.reverse_below * 2, 1e-12))
+    alpha_axis.set_ylim(0, STEERING.forward_at * 2)
+    alpha_axis.axhspan(STEERING.reverse_below, STEERING.forward_at, color=blue, alpha=0.21)
+    alpha_axis.axhline(STEERING.reverse_below, color=blue, linestyle=":", label="Назад / стоп")
+    alpha_axis.axhline(STEERING.forward_at, color=blue, linestyle="--", label="Стоп / вперёд")
+    alpha_axis.legend(loc="upper left", frameon=False, labelcolor=ink, fontsize=9)
+    alpha_line, = alpha_axis.plot([], [], color=teal, linewidth=2)
+
+    progress_axis.set_title("Прогресс", loc="left", color=ink)
+    progress_axis.set(xlim=(0, 100), ylim=(-0.4, 0.4), yticks=[])
+    progress_axis.barh(0, 100, color=rule, height=0.45)
+    progress_bar = progress_axis.barh(0, 0, color=blue, height=0.45)[0]
+    progress_text = progress_axis.text(
+        50, 0, "0 %", ha="center", va="center", color=ink,
+        bbox={"facecolor": paper, "edgecolor": "none", "pad": 3},
     )
-    eeg_axis, psd_axis, alpha_axis, progress_axis = axes
-    eeg_lines = [eeg_axis.plot([], [], label=name)[0] for name in channel_names]
-    psd_lines = [psd_axis.plot([], [], label=name)[0] for name in channel_names]
-    alpha_line = alpha_axis.plot([], [], color="#4C78A8", linewidth=2)[0]
-    alpha_text = alpha_axis.text(0.99, 0.92, "", ha="right", transform=alpha_axis.transAxes)
-    progress_bar = progress_axis.barh(0, 0, color="#4C78A8", height=0.55)[0]
-    progress_text = progress_axis.text(50, 0, "0 %", ha="center", va="center")
 
-    eeg_axis.set_title("ЭЭГ")
-    eeg_axis.set_xlabel("Время, с")
-    eeg_axis.set_ylabel("Амплитуда, В")
-    eeg_axis.set_xlim(-EEG_SECONDS, 0)
-    eeg_axis.grid(alpha=0.2)
-    eeg_axis.legend(loc="upper left", ncols=2)
-
-    psd_axis.set_title("Спектральная плотность мощности")
-    psd_axis.set_xlabel("Частота, Гц")
-    psd_axis.set_ylabel("PSD, В²/Гц")
-    psd_axis.set_xlim(0, PSD_MAX_HZ)
-    psd_axis.set_yscale("log")
-    psd_axis.set_ylim(1e-15, 1e-6)
-    psd_axis.axvspan(ALPHA_LOW_HZ, ALPHA_HIGH_HZ, color="#F2CF5B", alpha=0.25)
-    psd_axis.grid(alpha=0.2)
-    psd_axis.legend(loc="upper right", ncols=2)
-
-    alpha_axis.set_title("Средняя мощность альфа-ритма")
-    alpha_axis.set_xlabel("Время, с")
-    alpha_axis.set_ylabel("Мощность, В²")
-    alpha_axis.set_xlim(0, ALPHA_HISTORY_SECONDS)
-    alpha_axis.axhline(
-        ALPHA_THRESHOLD,
-        color="#E45756",
-        linestyle="--",
-        label="Порог",
+    status_axis.text(0.07, 0.86, "Движение по альфа-мощности", color=muted, transform=status_axis.transAxes)
+    direction_text = status_axis.text(0.07, 0.63, "Ждём ЭЭГ", color=ink, fontsize=19, weight="bold", transform=status_axis.transAxes)
+    power_text = status_axis.text(0.07, 0.43, "—", color=teal, fontsize=13, transform=status_axis.transAxes)
+    status_axis.text(
+        0.07, 0.26, f"Назад ниже {STEERING.reverse_below:.2e} В²\nВперёд от {STEERING.forward_at:.2e} В²",
+        color=muted, fontsize=9, va="top", transform=status_axis.transAxes,
     )
-    alpha_axis.grid(alpha=0.2)
-    alpha_axis.legend(loc="upper left")
-
-    progress_axis.set_title("Прогресс")
-    progress_axis.set_xlim(0, 100)
-    progress_axis.set_ylim(-0.5, 0.5)
-    progress_axis.set_yticks([])
-    progress_axis.grid(axis="x", alpha=0.2)
-    figure.tight_layout()
+    status_axis.text(0.07, 0.07, "Повороты по ЭЭГ: модель не подключена", color=muted, fontsize=9, transform=status_axis.transAxes)
 
     def update(_frame):
         locator.update()
@@ -234,35 +264,31 @@ def make_interface():
         eeg_axis.autoscale_view(scalex=False, scaley=True)
 
         for line, values in zip(psd_lines, psd_values):
-            positive_values = np.maximum(values, np.finfo(float).tiny)
-            line.set_data(psd_frequencies, positive_values)
+            line.set_data(psd_frequencies, np.maximum(values, np.finfo(float).tiny))
 
-        if psd_values:
-            psd_axis.relim()
-            psd_axis.autoscale_view(scalex=False, scaley=True)
-
+        now = time.monotonic()
         if alpha_values:
-            times = np.asarray(alpha_times)
+            times = np.asarray(alpha_times) - (now - recording_started_at)
             values = np.asarray(alpha_values)
             alpha_line.set_data(times, values)
-            alpha_text.set_text(f"{values[-1]:.3e} В²")
-            alpha_axis.set_xlim(
-                max(0, times[-1] - ALPHA_HISTORY_SECONDS),
-                max(ALPHA_HISTORY_SECONDS, times[-1]),
-            )
-            alpha_axis.relim()
-            alpha_axis.autoscale_view(scalex=False, scaley=True)
+            valid = values[np.isfinite(values)]
+            upper = max(valid.max(initial=0) * 1.1, STEERING.forward_at * 2)
+            alpha_axis.set_ylim(0, upper)
 
-            active = values[-1] >= ALPHA_THRESHOLD
-            progress_bar.set_color("#54A24B" if active else "#4C78A8")
+        alpha = current_alpha(now)
+        direction = "S" if alpha is None else longitudinal_direction(alpha, STEERING)
+        if alpha is None:
+            direction_text.set_text("Нет свежей ЭЭГ" if alpha_times else "Ждём ЭЭГ")
+            power_text.set_text("—")
+        else:
+            direction_text.set_text({"F": "Вперёд", "B": "Назад", "S": "Стоп"}[direction])
+            power_text.set_text(f"{alpha:.3e} В²")
 
-        progress_bar.set_width(progress)
-        progress_text.set_text(f"{progress:.0f} %")
+        progress_bar.set_color(teal if direction == "F" else blue)
+        progress_bar.set_width(progress if alpha is not None else 0)
+        progress_text.set_text(f"{progress:.0f} %" if alpha is not None else "—")
         return eeg_lines + psd_lines + [
-            alpha_line,
-            alpha_text,
-            progress_bar,
-            progress_text,
+            alpha_line, direction_text, power_text, progress_bar, progress_text,
         ]
 
     animation = FuncAnimation(

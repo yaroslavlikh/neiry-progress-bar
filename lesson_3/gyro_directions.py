@@ -10,11 +10,11 @@ sys.path.insert(0, str(ROOT))
 
 from CapsuleSDK.MEMS import MEMS
 from lesson_2 import eeg_progressbar_control as eeg
+from lesson_3.mi_steering import longitudinal_direction
 
 
 # При отсутствии свежих данных не показываем старое направление как текущее.
 SIGNAL_TIMEOUT = 2.0
-BACK_THRESHOLD = 1e-11
 TURN_HOLD_SECONDS = 0.2
 
 
@@ -121,34 +121,19 @@ def prepare():
 
 def interface():
     figure, animation = original_interface()
-    alpha_axis = figure.axes[2]
-    for line in alpha_axis.lines:
-        if line.get_label() == "Порог":
-            line.set_label("Стоп / вперёд")
-    alpha_axis.axhline(BACK_THRESHOLD, color="#7B2CBF", linestyle="--", label="Назад / стоп")
-    alpha_axis.legend(loc="upper left")
-    figure.subplots_adjust(top=0.91)
-    status = figure.text(0.5, 0.97, "Ждём данные", ha="center", va="top", fontsize=12)
+    status = figure.text(0.98, 0.985, "Ждём гироскоп", ha="right", va="top", fontsize=9, color="#a9becb")
     update_graphs = animation._func
 
     def update(frame):
         result = update_graphs(frame)
         now = time.monotonic()
-        if eeg.device_connected.is_set() and eeg.alpha_times and now - (eeg.recording_started_at + eeg.alpha_times[-1]) < SIGNAL_TIMEOUT:
-            alpha = eeg.alpha_values[-1]
-            drive = "НАЗАД" if alpha < BACK_THRESHOLD else "ВПЕРЁД" if alpha >= eeg.ALPHA_THRESHOLD else "СТОП"
-        else:
-            drive = "НЕТ СИГНАЛА"
+        alpha = eeg.current_alpha(now)
+        command = "S" if alpha is None else longitudinal_direction(alpha, eeg.STEERING)
         gyro_fresh = classifier.axis is not None and classifier.last is not None and now - classifier.last < SIGNAL_TIMEOUT
         if car:
-            ready = drive != "НЕТ СИГНАЛА" and gyro_fresh
-            commands = {"ВПЕРЁД": "F", "НАЗАД": "B", "СТОП": "S"}
-            command = commands.get(drive, "S")
-            car.set_command(command, ready)
-            car_text = " | " + car.label()
-        else:
-            car_text = " | машинка не подключена"
-        status.set_text(f"ЭЭГ: {drive} | {classifier.message(now)}{car_text}")
+            car.set_command(command, alpha is not None and gyro_fresh)
+        car_text = f"  /  {car.label()}" if car else ""
+        status.set_text(classifier.message(now) + car_text)
         return result + [status]
 
     animation._func = update
