@@ -20,6 +20,8 @@ CHECKPOINT_SHA256 = "cb4c1b4f4a6fae99a984b883177e09b8c2fe44ed0d4c9a0ded3928dc425
 CHANNELS = ("O1", "T3", "T4", "O2")
 WINDOW_SECONDS = 3
 MODEL_RATE = 128
+ARTIFACT_LIMIT_V = 100e-6
+RECORD_RETRY_SECONDS = 3.0
 CLASS_NAMES = ("left", "right", "rest")
 
 
@@ -28,13 +30,20 @@ def _bandpass(rate):
     return butter(4, (0.5, 45), fs=rate, btype="bandpass", output="sos")
 
 
-def prepare_windows(windows, rate):
-    """Filter batches of (window, channel, sample) in volts."""
+def _filtered_windows(windows, rate):
     if windows.shape[1:] != (len(CHANNELS), WINDOW_SECONDS * rate):
         raise ValueError("Expected three seconds of all four EEG channels")
-    finite = np.isfinite(windows).all(axis=(1, 2))
-    clean = sosfiltfilt(_bandpass(rate), np.where(np.isfinite(windows), windows, 0), axis=-1)
-    valid = finite & (np.max(np.abs(clean), axis=(1, 2)) <= 100e-6)
+    finite = np.isfinite(windows)
+    clean = sosfiltfilt(_bandpass(rate), np.where(finite, windows, 0), axis=-1)
+    peaks = np.max(np.abs(clean), axis=-1)
+    peaks[~finite.all(axis=-1)] = np.inf
+    return clean, peaks
+
+
+def prepare_windows(windows, rate):
+    """Filter batches of (window, channel, sample) in volts."""
+    clean, peaks = _filtered_windows(windows, rate)
+    valid = (peaks <= ARTIFACT_LIMIT_V).all(axis=1)
     divisor = gcd(rate, MODEL_RATE)
     samples = resample_poly(clean, MODEL_RATE // divisor, rate // divisor, axis=-1)
     return (samples * 1e4).astype(np.float32), valid
@@ -121,25 +130,38 @@ class TrialRecorder:
     def update(self, now, rate, buffers, last_sample_at):
         if self.capture_from is None or now < self.capture_from:
             return self.message
-        remaining = self.capture_from + WINDOW_SECONDS - now
+        capture_until = self.capture_from + WINDOW_SECONDS
+        remaining = capture_until - now
         if remaining > 0:
             return f"{self.display_label} · осталось {remaining:.1f} с"
-        self.capture_from = None
+
+        issue = None
         if (
             not buffers
             or last_sample_at is None
+            or last_sample_at < capture_until
             or now - last_sample_at > 0.5
             or any(len(buffer) < buffer.maxlen for buffer in buffers)
         ):
-            self.message = "Проба пропущена · нет непрерывной ЭЭГ"
+            issue = "нет непрерывной ЭЭГ"
+        else:
+            window = np.array(buffers)
+            _, peaks = _filtered_windows(window[None, ...], rate)
+            channel = int(np.argmax(peaks[0]))
+            peak = peaks[0, channel]
+            if not np.isfinite(peak):
+                issue = f"{CHANNELS[channel]}: нет корректного сигнала"
+            elif peak > ARTIFACT_LIMIT_V:
+                issue = f"{CHANNELS[channel]}: {peak * 1e6:.0f} мкВ (лимит {ARTIFACT_LIMIT_V * 1e6:.0f})"
+
+        if issue is not None:
+            if now < capture_until + RECORD_RETRY_SECONDS:
+                return f"Держи состояние · {issue}"
+            self.capture_from = None
+            self.message = f"Проба пропущена · {issue}"
             return self.message
 
-        window = np.array(buffers)
-        _, valid = prepare_windows(window[None, ...], rate)
-        if not valid[0]:
-            self.message = "Проба пропущена · помеха в сигнале"
-            return self.message
-
+        self.capture_from = None
         try:
             self.directory.mkdir(parents=True, exist_ok=True)
             path = self.directory / f"{self.count:03d}-{self.label}.npz"
