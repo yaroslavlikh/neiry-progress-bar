@@ -67,7 +67,7 @@ def main(subject_count):
     fit_and_report(features, labels, subjects, HEAD_PATH, "subjects")
 
 
-def main_local(min_per_class=5):
+def main_local(min_per_class=5, holdout_first=False):
     encoder = SingLEMEncoder()
     features, labels, sessions = [], [], []
     for directory in sorted(RECORDINGS.glob("*")):
@@ -87,12 +87,18 @@ def main_local(min_per_class=5):
 
     if len(features) < 2:
         raise SystemExit(f"Нужны две сессии, минимум {min_per_class} годных проб каждого класса в каждой")
-    fit_and_report(features, labels, sessions, LOCAL_HEAD_PATH, "sessions")
+    fit_and_report(features, labels, sessions, LOCAL_HEAD_PATH, "sessions", holdout_first=holdout_first)
 
 
-def fit_and_report(features, labels, group_ids, head_path, group_type):
+def fit_and_report(features, labels, group_ids, head_path, group_type, *, holdout_first=False):
     x, y, groups = np.concatenate(features), np.asarray(labels), np.asarray(group_ids)
-    train, test = next(GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42).split(x, y, groups))
+    if holdout_first:
+        first_session = groups == np.unique(groups)[0]
+        train = np.flatnonzero(~first_session)
+        test = np.flatnonzero(first_session)
+    else:
+        splitter = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)
+        train, test = next(splitter.split(x, y, groups))
 
     scale = StandardScaler().fit(x[train])
     head = LogisticRegression(class_weight="balanced", max_iter=500).fit(scale.transform(x[train]), y[train])
@@ -104,6 +110,7 @@ def fit_and_report(features, labels, group_ids, head_path, group_type):
     report = {
         f"training_{group_type}": len(np.unique(groups[train])),
         f"test_{group_type}": len(np.unique(groups[test])),
+        "training_windows": len(train),
         "test_windows": len(test),
         "balanced_accuracy": float(balanced_accuracy_score(y[test], predicted)),
         "confusion_left_right_rest": confusion_matrix(y[test], predicted, labels=CLASS_NAMES).tolist(),
@@ -124,10 +131,11 @@ if __name__ == "__main__":
     parser.add_argument("--subjects", type=int, default=32, choices=range(8, 110), metavar="8–109")
     parser.add_argument("--local", action="store_true", help="Обучить классификатор на записях Neiry")
     parser.add_argument("--min-per-class", type=int, default=5, help="Минимум годных проб каждого класса в сессии")
+    parser.add_argument("--holdout-first", action="store_true", help="Оставить первую годную сессию для проверки")
     args = parser.parse_args()
     if args.min_per_class < 1:
         parser.error("--min-per-class должен быть положительным")
     if args.local:
-        main_local(args.min_per_class)
+        main_local(args.min_per_class, args.holdout_first)
     else:
         main(args.subjects)
