@@ -15,6 +15,7 @@ UPSTREAM = ROOT / ".mi-model" / "upstream"
 CHECKPOINT = UPSTREAM / "SingLEM" / "checkpoints" / "singlem_downstream_excluded.pt"
 HEAD_PATH = Path(__file__).with_name("singlem-head.npz")
 LOCAL_HEAD_PATH = ROOT / ".mi-model" / "neiry-head.npz"
+FINETUNED_PATH = ROOT / ".mi-model" / "neiry-finetuned.pt"
 RECORDINGS = ROOT / ".mi-model" / "recordings"
 CHECKPOINT_SHA256 = "cb4c1b4f4a6fae99a984b883177e09b8c2fe44ed0d4c9a0ded3928dc425584bb"
 CHANNELS = ("O1", "T3", "T4", "O2")
@@ -85,7 +86,18 @@ class SingLEMEncoder:
 
 class SingLEMTurns:
     def __init__(self):
-        self.personal = LOCAL_HEAD_PATH.is_file()
+        self.personal = LOCAL_HEAD_PATH.is_file() or FINETUNED_PATH.is_file()
+        self.finetuned = FINETUNED_PATH.is_file()
+        if self.finetuned:
+            self.encoder = SingLEMEncoder()
+            self.head = self.encoder.torch.nn.Linear(4 * WINDOW_SECONDS * 16, 3)
+            state = self.encoder.torch.load(FINETUNED_PATH, map_location="cpu", weights_only=True)
+            if tuple(state["class_names"]) != CLASS_NAMES:
+                raise ValueError("Неизвестные классы SingLEM")
+            self.encoder.model.DimRedLayer.load_state_dict(state["projection"])
+            self.head.load_state_dict(state["head"])
+            self.head.eval()
+            return
         with np.load(LOCAL_HEAD_PATH if self.personal else HEAD_PATH, allow_pickle=False) as head:
             if tuple(head["classes"]) != CLASS_NAMES:
                 raise ValueError("Неизвестные классы SingLEM")
@@ -100,7 +112,11 @@ class SingLEMTurns:
         if not valid[0]:
             return None
         features = self.encoder.encode(samples)[0]
-        logits = self.weights @ ((features - self.mean) / self.scale) + self.bias
+        if self.finetuned:
+            with self.encoder.torch.inference_mode():
+                logits = self.head(self.encoder.torch.from_numpy(features)).numpy()
+        else:
+            logits = self.weights @ ((features - self.mean) / self.scale) + self.bias
         if not np.isfinite(logits).all():
             return None
         scores = np.exp(logits - logits.max())

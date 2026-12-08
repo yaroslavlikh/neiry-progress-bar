@@ -392,7 +392,7 @@ def main(with_turn_model=False, record_mi=False):
         try:
             turn_model = SingLEMTurns()
             turn_status = "SingLEM · ждём ЭЭГ"
-            head = "настроенный под Neiry" if turn_model.personal else "базовый PhysioNet"
+            head = "дообученный SingLEM" if turn_model.finetuned else "настроенный под Neiry" if turn_model.personal else "базовый PhysioNet"
             print(f"SingLEM загружен, классификатор {head}")
         except (FileNotFoundError, ImportError, ValueError, RuntimeError) as error:
             turn_status = "SingLEM недоступен"
