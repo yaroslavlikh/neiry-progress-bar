@@ -123,7 +123,7 @@ def on_eeg(_device, eeg):
             eeg_buffers[channel_index].append(value)
         for index, buffer in zip(turn_channel_indices, turn_buffers):
             if index < channel_count:
-                buffer.append(eeg.get_raw_value(index, sample_index))
+                buffer.append(eeg_buffers[index][-1])
 
 
 def calculate_alpha_power(frequencies, spectra):
