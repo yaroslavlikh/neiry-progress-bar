@@ -1,0 +1,141 @@
+<section id="steering-monitor" aria-label="Макет монитора ЭЭГ и поворотов">
+  <header class="head">
+    <div>
+      <p class="device">Neiry Headband <span>250 Гц</span></p>
+      <h1>Монитор поворотов</h1>
+    </div>
+    <span class="mode">Демонстрационные данные</span>
+  </header>
+
+  <div class="instrument">
+    <div class="evidence">
+      <div class="section-title"><h2>ЭЭГ</h2><span>Последние 2 секунды</span></div>
+      <div class="trace">
+        <span>O1</span>
+        <svg viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Пример сигнала O1, шкала плюс-минус 40 микровольт"><path class="wave-o1" fill="none"></path></svg>
+      </div>
+      <div class="trace">
+        <span>O2</span>
+        <svg viewBox="0 0 600 64" preserveAspectRatio="none" role="img" aria-label="Пример сигнала O2, шкала плюс-минус 40 микровольт"><path class="wave-o2" fill="none"></path></svg>
+      </div>
+      <div class="ticks"><span>−2 с</span><span>−1 с</span><span>сейчас</span></div>
+      <div class="scores">
+        <div class="section-title"><h2>Отклик на метки</h2><span>Оценка FBCCA</span></div>
+        <div class="score"><label for="steering-score-left">Левая</label><meter id="steering-score-left" min="0" max="1" value=".78"></meter><output data-value="leftScore">0,78</output></div>
+        <div class="score"><label for="steering-score-right">Правая</label><meter id="steering-score-right" min="0" max="1" value=".24"></meter><output data-value="rightScore">0,24</output></div>
+      </div>
+    </div>
+
+    <div class="decision" aria-live="polite">
+      <p class="command-label">Решение по ЭЭГ</p>
+      <div class="direction"><span data-value="arrow" aria-hidden="true">↖</span><strong data-value="direction">Влево</strong></div>
+      <p data-value="reason">Левая метка распознана</p>
+      <div class="payload"><span>Команда для ESP32</span><code data-value="payload">FL,30</code></div>
+      <dl class="wheels">
+        <div><dt>Левое колесо</dt><dd data-value="leftWheel">≈12%</dd></div>
+        <div><dt>Правое колесо</dt><dd data-value="rightWheel">30%</dd></div>
+      </dl>
+      <p class="units">Заданный ШИМ</p>
+    </div>
+  </div>
+
+  <div class="scenarios" role="group" aria-label="Примеры состояний монитора">
+    <button type="button" data-scene="left" aria-pressed="true">Влево</button>
+    <button type="button" data-scene="right" aria-pressed="false">Вправо</button>
+    <button type="button" data-scene="idle" aria-pressed="false">Нет команды</button>
+    <button type="button" data-scene="lost" aria-pressed="false">Потеря ЭЭГ</button>
+  </div>
+</section>
+
+<style>
+  #steering-monitor {
+    --ink: light-dark(#183347, #e1edf1);
+    --note: light-dark(#4b6576, #a9becb);
+    --paper: light-dark(#f0f5f6, #192a38);
+    --rule: light-dark(#c6d7dd, #405463);
+    --blue: light-dark(#145f98, #8cc7ff);
+    --teal: light-dark(#126e69, #72d7c5);
+    --deck: light-dark(#dcebea, #203a42);
+    background: var(--paper);
+    border-radius: 22px;
+    color: var(--ink);
+    font: 15px/1.4 system-ui, sans-serif;
+    padding: clamp(16px, 3.8vw, 34px);
+  }
+  #steering-monitor * { box-sizing: border-box; }
+  #steering-monitor p, #steering-monitor dl, #steering-monitor dd { margin: 0; }
+  #steering-monitor .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 25px; padding-right: clamp(0px, 8vw, 84px); }
+  #steering-monitor h1 { font-size: clamp(24px, 4.4vw, 42px); line-height: 1.06; letter-spacing: -.045em; margin: 5px 0 0; }
+  #steering-monitor h2 { font-size: 15px; font-weight: 650; margin: 0; }
+  #steering-monitor .device, #steering-monitor .mode, #steering-monitor .section-title span, #steering-monitor .ticks, #steering-monitor .units { color: var(--note); font-size: 12px; }
+  #steering-monitor .device span { margin-left: 8px; }
+  #steering-monitor .mode { padding: 4px 9px; border: 1px solid var(--rule); border-radius: 999px; }
+  #steering-monitor .instrument { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: clamp(17px, 3vw, 32px); }
+  #steering-monitor .section-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 3px 12px; margin-bottom: 8px; }
+  #steering-monitor .trace { display: grid; grid-template-columns: 29px minmax(0, 1fr); align-items: center; border-bottom: 1px solid var(--rule); font: 600 12px ui-monospace, monospace; }
+  #steering-monitor .section-title + .trace { border-top: 1px solid var(--rule); }
+  #steering-monitor .trace svg { display: block; width: 100%; height: 56px; background: linear-gradient(90deg, transparent calc(50% - .5px), var(--rule) 50%, transparent calc(50% + .5px)); }
+  #steering-monitor .trace path { vector-effect: non-scaling-stroke; stroke-width: 1.45px; }
+  #steering-monitor .wave-o1 { stroke: var(--blue); }
+  #steering-monitor .wave-o2 { stroke: var(--teal); }
+  #steering-monitor .ticks { display: flex; justify-content: space-between; padding: 4px 0 0 29px; }
+  #steering-monitor .scores { margin-top: 21px; }
+  #steering-monitor .score { display: grid; grid-template-columns: 52px minmax(0, 1fr) 42px; align-items: center; gap: 10px; margin-top: 6px; }
+  #steering-monitor .score output { grid-column: 3; text-align: right; font: 14px ui-monospace, monospace; }
+  #steering-monitor meter { width: 100%; height: 10px; accent-color: var(--blue); }
+  #steering-monitor meter::-webkit-meter-bar { border: none; background: var(--rule); }
+  #steering-monitor meter::-webkit-meter-optimum-value { background: var(--blue); }
+  #steering-monitor .decision { background: var(--deck); border-radius: 16px; padding: 19px 20px 15px; align-self: stretch; }
+  #steering-monitor .command-label, #steering-monitor .payload span, #steering-monitor dt { font-size: 12px; color: var(--note); }
+  #steering-monitor .direction { display: flex; align-items: center; gap: 10px; font-size: clamp(22px, 4vw, 39px); line-height: 1.1; letter-spacing: -.035em; margin: 9px 0 6px; }
+  #steering-monitor .direction span { color: var(--teal); }
+  #steering-monitor [data-value="reason"] { font-size: 13px; min-height: 2.8em; color: var(--note); }
+  #steering-monitor .payload { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px 8px; align-items: center; border-block: 1px solid var(--rule); padding: 8px 0; margin: 6px 0 10px; }
+  #steering-monitor code { font: 600 15px ui-monospace, monospace; color: var(--ink); }
+  #steering-monitor .wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #steering-monitor dd { font: 650 22px/1.35 ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  #steering-monitor .scenarios { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 22px; }
+  #steering-monitor button { color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 8px; padding: 7px 11px; font: inherit; }
+  #steering-monitor button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  @media (max-width: 590px) { #steering-monitor .instrument { grid-template-columns: 1fr; } #steering-monitor .head { padding-right: 0; } }
+  @media (pointer: coarse) { #steering-monitor button { min-height: 44px; } }
+</style>
+
+<script>
+  (() => {
+    const root = document.getElementById("steering-monitor");
+    const scenes = {
+      left: { arrow: "↖", direction: "Влево", reason: "Левая метка распознана", payload: "FL,30", wheels: ["≈12%", "30%"], scores: [.78, .24] },
+      right: { arrow: "↗", direction: "Вправо", reason: "Правая метка распознана", payload: "FR,30", wheels: ["30%", "≈12%"], scores: [.22, .81] },
+      idle: { arrow: "■", direction: "Стоп", reason: "Отклик недостаточно выражен", payload: "S", wheels: ["0%", "0%"], scores: [.26, .28] },
+      lost: { arrow: "■", direction: "Стоп", reason: "Нет свежих данных ЭЭГ", payload: "S", wheels: ["0%", "0%"], scores: null }
+    };
+    const format = new Intl.NumberFormat("ru", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function waveform(channel) {
+      return Array.from({ length: 251 }, (_, index) => {
+        const t = index / 250 * 2;
+        const phase = channel * .78;
+        const envelope = 7 + 4 * Math.sin(2.8 * t + phase);
+        const microvolts = envelope * Math.sin(2 * Math.PI * 10 * t + phase) + 6 * Math.sin(2 * Math.PI * 4.2 * t + phase) + 2 * Math.sin(2 * Math.PI * 25.3 * t);
+        return (index === 0 ? "M" : "L") + (index * 2.4).toFixed(1) + " " + (32 - .8 * microvolts).toFixed(1);
+      }).join(" ");
+    }
+    const curves = [waveform(0), waveform(1)];
+    const setText = (key, text) => { root.querySelector('[data-value="' + key + '"]').textContent = text; };
+    function show(name) {
+      const scene = scenes[name];
+      for (const key of ["arrow", "direction", "reason", "payload"]) setText(key, scene[key]);
+      ["left", "right"].forEach((side, index) => {
+        const meter = root.querySelector("#steering-score-" + side);
+        meter.value = scene.scores?.[index] ?? 0;
+        meter.hidden = scene.scores === null;
+        setText(side + "Score", scene.scores ? format.format(scene.scores[index]) : "—");
+        setText(side + "Wheel", scene.wheels[index]);
+      });
+      root.querySelectorAll(".trace path").forEach((path, index) => path.setAttribute("d", scene.scores ? curves[index] : ""));
+      root.querySelectorAll("button[data-scene]").forEach(button => button.setAttribute("aria-pressed", button.dataset.scene === name));
+    }
+    root.querySelectorAll("button[data-scene]").forEach(button => button.addEventListener("click", () => show(button.dataset.scene)));
+    show("left");
+  })();
+</script>
