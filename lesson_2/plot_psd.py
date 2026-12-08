@@ -19,7 +19,7 @@ from CapsuleSDK.DeviceType import DeviceType
 
 DEVICE_TYPE = DeviceType.Band
 BIPOLAR_CHANNELS = False
-TARGET_SERIAL = "822580"
+TARGET_SERIAL = "822496"
 EEG_SECONDS = 5
 PSD_MAX_HZ = 40
 UPDATE_MS = 100

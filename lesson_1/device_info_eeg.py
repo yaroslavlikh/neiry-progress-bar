@@ -12,7 +12,7 @@ from CapsuleSDK.DeviceLocator import DeviceLocator
 from CapsuleSDK.DeviceType import DeviceType
 
 BIPOLAR_CHANNELS = False
-TARGET_SERIAL = "822580"
+TARGET_SERIAL = "822496"
 
 locator = None
 device = None
